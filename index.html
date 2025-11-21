@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EMS Restock Hub</title>
+    <!-- Load Tailwind CSS via CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Custom styles for better aesthetics and radio buttons */
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap');
+        body { font-family: 'Inter', sans-serif; background-color: #f3f4f6; }
+        .scroll-y-auto { max-height: 400px; overflow-y: auto; }
+        .custom-radio { appearance: none; width: 1rem; height: 1rem; border-radius: 50%; border: 2px solid #9ca3af; cursor: pointer; transition: all 0.15s ease-in-out; margin-right: 0.5rem; }
+        .custom-radio:checked { border-color: #10b981; background-color: #10b981; box-shadow: inset 0 0 0 4px white; }
+        .item-input-container { border-bottom: 1px solid #e5e7eb; padding-bottom: 0.5rem; }
+        .item-input-container:last-child { border-bottom: none; }
+        .modal-backdrop { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background-color: rgba(0, 0, 0, 0.5); z-index: 50; display: flex; justify-content: center; align-items: center; }
+    </style>
+</head>
+<body>
+
+<div id="app" class="min-h-screen p-4 sm:p-8">
+    <div class="flex justify-center items-center h-screen"><div class="text-xl font-semibold text-gray-600">Loading Application...</div></div>
+</div>
+
+<script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, addDoc, onSnapshot, collection, query, serverTimestamp, where, updateDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    const appId = 'ems-restock-hub'; 
+    const firebaseConfig = { 
+        apiKey: "AIzaSyASacAuZr1QRpWb7CP9suI-4-Pd-u9OhbA",
+        authDomain: "ems-restock-hub.firebaseapp.com",
+        projectId: "ems-restock-hub",
+        storageBucket: "ems-restock-hub.firebasestorage.app",
+        messagingSenderId: "278881136482",
+        appId: "1:278881136482:web:878eacbbf1a2144d384063b",
+        measurementId: "G-W7E9L8G0Y0"
+    }; 
+
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+    const auth = getAuth(app);
+    
+    // --- GLOBAL CONSTANTS ---
+    const RESTOCK_COLLECTION_PATH = `/artifacts/${appId}/public/data/ems_restock_requests`;
+    const APPARATUS_OPTIONS = ["E9", "T9", "E10", "E11", "E12", "E13", "E16", "E20"];
+    const BAG_CHECK_CATEGORIES = ["Airway Bag", "Drug Box", "Trauma Bag", "MCI Bag", "Monitor", "Other Supplies", "Station supplies"];
+    const MANAGER_USERNAME = 'RestockManager';
+    const MANAGER_PASSWORD = 'FD-Restock123';
+
+    const BAG_DEFINITIONS = {
+        "Airway Bag": { items: [ { name: "O2 BOTTLE HOLDER", qty: 1 }, { name: "O2 BOTTLE WITH REGULATOR", qty: 1 }, { name: "O2 TREE", qty: 1 }, { name: "NASAL CANNULA- ADULT", qty: 1 }, { name: "NON-REBREATHER MASK- ADULT", qty: 2 }, { name: "BVM ADULT IN 9X6 BAG", qty: 1 }, { name: "BVM PEDIATRIC IN 9X6 BAG", qty: 1 }, { name: "BACTERIAL/ VIRAL FILTER IN EACH BVM BAG", qty: 1 }, { name: "CPAP LARGE- IN MODULE", qty: 1 }, { name: "CPAP MEDIUM- IN MODULE", qty: 1 }, { name: "CPAP SMALL- IN MODULE", qty: 1 }, { name: "OPA SIZE 0", qty: 1 }, { name: "OPA SIZE 1", qty: 1 }, { name: "OPA SIZE 2", qty: 1 }, { name: "OPA SIZE 3", qty: 1 }, { name: "OPA SIZE 4", qty: 1 }, { name: "OPA SIZE 5", qty: 1 }, { name: "OPA SIZE 6", qty: 1 }, { name: "NPA SIZE 28", qty: 1 }, { name: "NPA SIZE 30", qty: 1 }, { name: "NPA SIZE 32", qty: 1 }, { name: "NPA SIZE 34", qty: 1 }, { name: "WATER BASED LUBRICANT", qty: 2 }, { name: "O2 WRENCH", qty: 1 }, { name: "SPARE O2 GASKET", qty: 1 }, { name: "ADULT HANDHELD NEBULIZER", qty: 1 }, { name: "ADULT NEBULIZER MASK", qty: 1 }, { name: "AIRTRAQ CAMERA", qty: 1 }, { name: "ALS AIRWAY KIT", qty: 1 }, { name: "15/22 BVM/ NEB ADAPTER", qty: 1 }, { name: "Q-TIPS", qty: 2 }, { name: "LARYNGOSCOPE HANDLE ADULT", qty: 1 }, { name: "LANRYNGOSCOPE HANDLE PEDI", qty: 1 }, { name: "STRAIGHT BLADE 0", qty: 1 }, { name: "STRAIGHT BLADE 1", qty: 1 }, { name: "STRAIGHT BLADE 2", qty: 1 }, { name: "STRAIGHT BLADE 3", qty: 1 }, { name: "STRAIGHT BLADE 4", qty: 1 }, { name: "CURVED BLADE 1", qty: 1 }, { name: "CURVED BLADE 2", qty: 1 }, { name: "CURVED BLADE 3", qty: 1 }, { name: "CURVED BLADE 4", qty: 1 }, { name: "ET TUBES SIZE 6.0", qty: 1 }, { name: "ET TUBES SIZE 7.0", qty: 1 }, { name: "ET TUBES SIZE 7.5", qty: 1 }, { name: "ET TUBES SIZE 8.0", qty: 1 }, { name: "ETTI (BOUGIE)", qty: 1 }, { name: "ETT HOLDER", qty: 1 }, { name: "10CC SYRINGE", qty: 1 }, { name: "1 IN TAPE (INTUBATION ROLL)", qty: 1 }, { name: "AIR TRAQ BLADE-LARGE", qty: 1 }, { name: "AIR TRAQ BLADE- SMALL", qty: 1 }, { name: "MAGILL FORECEPS: LARGE", qty: 1 }, { name: "MAGILL FORECEPS: SMALL", qty: 1 }, { name: "NASAL CANNULA: PEDIATRIC", qty: 1 }, { name: "NON-REBREATHER MASK- PEDIATRIC", qty: 1 }, { name: "BVM INFANT MASK", qty: 1 }, { name: "SIMPLE MASK/ INFANT O2 MASK", qty: 1 }, { name: "NEBULIZER MASK- PEDIATRIC", qty: 1 }, { name: "I GEL SIZE 3", qty: 1 }, { name: "I GEL SIZE 4", qty: 1 }, { name: "I GEL SIZE 5", qty: 1 } ] },
+        "Drug Box": { items: [ { name: "EPINEPHRINE 1:10,000 PRELOAD", qty: 4 }, { name: "LIDOCAINE 100MG PRELOAD", qty: 2 }, { name: "SODIUM BICARBONATE PRELOAD", qty: 2 }, { name: "NARCAN/ NALOXONE 2MG PRELOAD", qty: 2 }, { name: "NARCAN/ NALOXONE MAT LEAVE BEHIND", qty: 1 }, { name: "ATROPINE 1MG PRELOAD", qty: 1 }, { name: "CALCIUM CHLORIDE 1G PRELOAD", qty: 1 }, { name: "GLUCAGON 1MG VIAL", qty: 1 }, { name: "GLUCOSE ORAL (GLUCOLA)", qty: 1 }, { name: "ADULT DRUG CARD", qty: 1 }, { name: "PEDIATRIC DRUG CARD", qty: 1 }, { name: "BROSLOW TAPE", qty: 1 }, { name: "NORMAL SALINE BAG- 1000CC WITH 10 DTTS", qty: 1 }, { name: "DOPAMINE WITH 60 DTTS DRIP SET", qty: 1 }, { name: "DEXTROSE 10 WITH 10 DTTS DRIP SET", qty: 1 }, { name: "60CC SYRINGE", qty: 2 }, { name: "ACETAMINOPHEN 1G/ 1000ML BAG", qty: 1 }, { name: "PRESSURE INFUSER", qty: 1 }, { name: "TRAUMA SHEARS", qty: 1 }, { name: "IV/ MED KIT", qty: 1 }, { name: "KERLEX ROLLED GAUZE", qty: 1 }, { name: "4X4 GUAZE-STERILE", qty: 4 }, { name: "ABD PAD 5X9 GUAZE", qty: 1 }, { name: "SHARPS CONTAINER", qty: 1 }, { name: "EMS FIELD GUIDE", qty: 1 }, { name: "IV TOURNIQUET", qty: 2 }, { name: "1 IN TAPE (IV/MED)", qty: 1 }, { name: "SALINE LOCK WITH 10CC NS SYRINGE", qty: 2 }, { name: "CATHETERS-14G", qty: 2 }, { name: "CATHETERS-16G", qty: 2 }, { name: "CATHETERS-18G", qty: 2 }, { name: "CATHETERS-20G", qty: 2 }, { name: "CATHETERS- 22G", qty: 2 }, { name: "CATHETERS- 24G", qty: 2 }, { name: "TWIN PACK", qty: 2 }, { name: "23G 1 INCH INJECTION NEEDLE", qty: 2 }, { name: "21G 1.5 INCH INJECTION NEEDLE", qty: 2 }, { name: "MAD NASAL ATOMIZER", qty: 2 }, { name: "ALCOHOL WIPES", qty: 10 }, { name: "BETADINE WIPES", qty: 6 }, { name: "TAGADERM/ VENI GUARD", qty: 2 }, { name: "4X4 GUAZE: NON-STERILE 1 INCH", qty: 1 }, { name: "SYRINGE-1CC", qty: 2 }, { name: "SYRINGE-3CC", qty: 2 }, { name: "SYRINGE-10 CC", qty: 2 }, { name: "ADENOSINE 6MG VIAL", qty: 3 }, { name: "ASPIRIN 81MG TABLETS: BOTTLE", qty: 1 }, { name: "ATROPINE MULTI DOSE VIAL", qty: 1 }, { name: "ALBUTEROL", qty: 4 }, { name: "BENADRYL/ DIPHENHYDRAMINE 50MG VIAL", qty: 2 }, { name: "EPINEHPHRINE/ ADRENALIN VIAL 1:1,000 VIAL", qty: 6 }, { name: "NITROGLYCERIN TABLET BOTTLE", qty: 1 }, { name: "ZOFRAN/ ONDANSETRON TABLETS 4MG", qty: 2 }, { name: "ZOFRAN/ ONDANSETRON VIAL 4MG", qty: 2 }, { name: "VERSED 10 MG VIAL", qty: 4 }, { name: "FENTANYL 100 MCG VIAL", qty: 3 }, { name: "SUBOXONE 8MG", qty: 3 }, { name: "3 WAY STOP COCK", qty: 2 }, { name: "DIAL-A-FLOW", qty: 1 }, { name: "IO KIT- DRILL", qty: 1 }, { name: "IO KIT- NEEDLE-SMALL", qty: 1 }, { name: "IO KIT- NEEDLE- MEDIUM", qty: 1 }, { name: "IO KIT- NEEDLE- LARGE", qty: 1 }, { name: "SURGICAL MASKS", qty: 4 }, { name: "BIO BAGS", qty: 2 } ] },
+        "Trauma Bag": { items: [ { name: "CERVICAL COLLAR- ADULT", qty: 1 }, { name: "CERVICAL COLLAR- PEDIATRIC", qty: 1 }, { name: "HEADBED", qty: 1 }, { name: "VACUUM SPLINT- MEDIUM", qty: 1 }, { name: "OB KIT", qty: 1 }, { name: "BURN SHEET", qty: 1 }, { name: "BIO-ISOLATION KITS", qty: 4 }, { name: "BACKBOARD STRAPS", qty: 5 }, { name: "HOT PACKS", qty: 4 }, { name: "COLD PACKS", qty: 2 }, { name: "TRIAGE TAGS", qty: 10 }, { name: "TRAUMA DRESSING", qty: 1 }, { name: "ABD PAD 5X9", qty: 4 }, { name: "STERILE DRESSING 4X4", qty: 4 }, { name: "PETROLEUM GAUZE", qty: 1 }, { name: "NON-STERILE 4X4 I INCH", qty: 1 }, { name: "TOURNIQUET", qty: 1 }, { name: "ROLLED GAUZE-KERLEX", qty: 2 }, { name: "SAM SPLINT", qty: 2 }, { name: "TRIANGLE BADAGE", qty: 2 }, { name: "TAPE- 1 INCH (TRAUMA)", qty: 1 }, { name: "TAPE- 2 INCH (TRAUMA)", qty: 1 }, { name: "RING CUTTER", qty: 1 }, { name: "PEN-SHARPIE", qty: 1 }, { name: "NEEDLE DECOMPRESSION KIT", qty: 1 }, { name: "BIO BAGS (TRAUMA)", qty: 2 } ] },
+        "MCI Bag": { items: [ { name: "CPR MASK", qty: 1 }, { name: "ADULT OPA SIZE 8 OR 9", qty: 1 }, { name: "WINDLASS TOURNIQUET", qty: 2 }, { name: "RUSSEL CHEST SEALS", qty: 2 }, { name: "HEMOSTATIC Z FOLD GAUZE", qty: 2 }, { name: "SWAT-T STRETCH WRAP TOURNIQUET", qty: 2 }, { name: "4IN HEMORRHAGE CONTROL BANDAGE", qty: 2 }, { name: "TRAUMA SHEARS (MCI)", qty: 1 }, { name: "KERLEX ROLL", qty: 1 }, { name: "1 INCH TAPE (MCI)", qty: 1 }, { name: "2 INCH TAPE (MCI)", qty: 1 }, { name: "5X9 ABD PAD", qty: 2 } ] },
+        "Monitor": { items: [ { name: "ELECTRODES (MONITOR)", qty: 4 }, { name: "EKG PAPER", qty: 1 }, { name: "TRAUMA SHEARS (MONITOR)", qty: 1 }, { name: "ADULT PADS", qty: 2 }, { name: "ADULT LARGE BP CUFF", qty: 1 }, { name: "ETCO2 DETECTOR-BVM", qty: 1 }, { name: "ETCO2 DETECTOR-CANNULA", qty: 1 }, { name: "METRONOME", qty: 1 }, { name: "PEDIATRIC PADS", qty: 1 }, { name: "PEDIATRIC SPO2 SENSOR", qty: 1 }, { name: "PEDIATRIC BP CUFF", qty: 1 }, { name: "12 LEAD CABLES", qty: 1 }, { name: "SPO2 SENSOR", qty: 1 }, { name: "ECG 4 LEAD CABLES", qty: 1 }, { name: "MANUAL BP CUFF", qty: 1 }, { name: "STETHOSCOPE", qty: 1 }, { name: "RAZORS", qty: 1 }, { name: "GLUCOMETER (LANCETS, BANDAIDS, ETOH PREPS)", qty: 1 }, { name: "PEN LIGHT", qty: 1 }, { name: "THERMOMETER", qty: 1 }, { name: "BP CUFF", qty: 1 } ] },
+        "Other Supplies": { items: [ { name: "LUCAS DEVICE WITH CHARGED BATTERY", qty: 1 }, { name: "SPARE BATTERY (LUCAS)", qty: 1 }, { name: "NECK STRAP (LUCAS)", qty: 1 }, { name: "BACKBOARD (LUCAS)", qty: 1 }, { name: "BACKBOARD (APPARATUS)", qty: 1 }, { name: "PEDIATRIC IMMOBILIZATION DEVICE/ PEDI-PAK", qty: 1 }, { name: "SAGER SPLINT", qty: 1 }, { name: "KED", qty: 1 }, { name: "CARDBOARD SPLINT: LEG", qty: 1 }, { name: "CARDBOARD SPLINT: ARM", qty: 1 }, { name: "DOTY BELT", qty: 1 }, { name: "ANIMAL RESUSCITATION KIT", qty: 1 }, { name: "TACTICAL VEST", qty: 4 }, { name: "TACTOCAL HELMET", qty: 4 }, { name: "BOX OF SURGICAL MASKS", qty: 1 }, { name: "BLANKET", qty: 1 }, { name: "MEGA MOVER", qty: 1 }, { name: "SUCTION UNIT WITH CHARGER AND CANISTER", qty: 1 }, { name: "SUCTION TUBING", qty: 1 }, { name: "RIGID TIP SUCTION CATHETER", qty: 1 }, { name: "SUCTION CATHETERS SIZE 6", qty: 1 }, { name: "SUCTION CATHETERS SIZE 8", qty: 1 }, { name: "SUCTION CATHETERS SIZE 10", qty: 1 }, { name: "SUCTION CATHETERS SIZE 14", qty: 1 }, { name: "SUCTION CATHETERS SIZE 16", qty: 1 }, { name: "PAPER TOWELS", qty: 1 }, { name: "LYSOL SPRAY", qty: 1 }, { name: "DISINFECTING WIPES", qty: 1 }, { name: "TRASH BAGS: SMALL: ROLL", qty: 1 }, { name: "BIO BAGS (CLEANING)", qty: 4 } ] },
+        "Station supplies": { items: [ { name: "ADULT PADS (STATION)", qty: 1 }, { name: "PEDIATRIC PADS (STATION)", qty: 1 }, { name: "ECG PAPER (STATION)", qty: 1 }, { name: "ELECTRODES (STATION)", qty: 5 }, { name: "IV KIT- NORMAL SALINE BAG- 1000CC WITH 10 DTTS (STATION)", qty: 2 }, { name: "BVM ADULT (STATION)", qty: 1 }, { name: "BVM PEDIATRIC (STATION)", qty: 1 }, { name: "NON-REBREATHER MASK- ADULT (STATION)", qty: 1 }, { name: "NON-REBREATHER MASK- PEDIATRIC (STATION)", qty: 1 }, { name: "ADULT NEB MASK (STATION)", qty: 1 }, { name: "ADULT HANDHELD NEB (STATION)", qty: 1 }, { name: "ADULT NC (STATION)", qty: 1 }, { name: "BOUGIE (ETTI) (STATION)", qty: 1 }, { name: "ETT HOLDER (STATION)", qty: 1 }, { name: "SIZE 4 IGEL (STATION)", qty: 1 }, { name: "CERVICAL COLLAR- ADULT (STATION)", qty: 2 }, { name: "CERVICAL COLLAR- PEDIATRIC (STATION)", qty: 2 }, { name: "BURN SHEET (STATION)", qty: 2 }, { name: "TRAUMA DRESSING (STATION)", qty: 2 }, { name: "ABD PAD 5X9 (STATION)", qty: 2 }, { name: "STERILE DRESSING 4X4 (STATION)", qty: 1 }, { name: "NON-STERILE 4X4 (STATION)", qty: 1 }, { name: "BAND AIDS (STATION)", qty: 1 }, { name: "PETROLEUM GAUZE (STATION)", qty: 2 }, { name: "SAM SPLINT (STATION)", qty: 1 }, { name: "NEEDLE DECOMPRESSION KIT (STATION)", qty: 1 }, { name: "TAPE- 1 INCH (STATION)", qty: 1 }, { name: "TAPE- 2 INCH (STATION)", qty: 1 }, { name: "COLD PACKS (STATION)", qty: 2 }, { name: "BLANKETS (STATION)", qty: 2 }, { name: "MEGA MOVER (STATION)", qty: 1 } ] }
+    };
+
+    // --- 3. STATE & HELPERS ---
+    
+    let userId = null;
+    let isAuthReady = false;
+    let view = 'form';
+    let selectedApparatus = 'E9'; 
+    let requests = [];
+    let activePickupRequest = null;
+    let partialItemsNeeded = [];
+    let bagCheckFormState = {}; 
+    let ALL_UNIQUE_ITEMS = []; 
+    let isManagerLoggedIn = localStorage.getItem('isManagerLoggedIn') === 'true'; 
+    let currentManagerName = localStorage.getItem('currentManagerName') || 'Manager';
+    let currentCrewName = '';
+    let currentPickupName = '';
+
+    // Initialize global data
+    function initData() {
+        try {
+            ALL_UNIQUE_ITEMS = [...new Set(Object.values(BAG_DEFINITIONS).flatMap(bag => bag.items.map(item => item.name)))].sort();
+            BAG_CHECK_CATEGORIES.forEach(bag => {
+                bagCheckFormState[bag] = {
+                    status: 'Operational',
+                    items: [{ item: ALL_UNIQUE_ITEMS[0] || 'Unknown', quantity: 1, initialQuantity: 1 }]
+                };
+            });
+        } catch(e) {
+            console.error("Init Data Error:", e);
+        }
+    }
+    initData();
+
+    // --- 4. AUTH LOOP ---
+
+    onAuthStateChanged(auth, async (user) => {
+        if (!user) {
+            try {
+                await signInAnonymously(auth);
+            } catch (e) {
+                console.error("Auth failed:", e);
+                userId = 'anon-fail';
+            }
+        } else {
+            userId = user.uid;
+        }
+        isAuthReady = true;
+        
+        if (isManagerLoggedIn) {
+            view = 'managerDashboard';
+        } else {
+            view = 'crewDashboard';
+        }
+        
+        fetchEmsChecks();
+        renderApp();
+    });
+
+    function fetchEmsChecks() {
+        if (!db) return;
+        const q = query(collection(db, RESTOCK_COLLECTION_PATH), where('restockStatus', 'in', ['Pending', 'Ready for Pickup', 'Partial Restock', 'Completed - Awaiting Final Log']));
+        onSnapshot(q, (snapshot) => {
+            requests = snapshot.docs.map(doc => {
+                const data = doc.data();
+                return {
+                    id: doc.id,
+                    ...data,
+                    requestDateObj: data.requestDate?.toDate(),
+                    requestDate: data.requestDate?.toDate().toLocaleString() || 'N/A'
+                };
+            });
+            requests.sort((a, b) => (b.requestDateObj || new Date(0)) - (a.requestDateObj || new Date(0)));
+            renderApp();
+        });
+    }
+
+    // --- 5. UI RENDERER ---
+
+    window.renderApp = function() {
+        const appEl = document.getElementById('app');
+        if (!isAuthReady) return; // Stay on loading until auth ready
+
+        const header = `
+            <header class="mb-8 p-4 bg-blue-700 text-white rounded-xl shadow-lg">
+                <div class="flex justify-between items-center">
+                    <h1 class="text-3xl font-extrabold flex items-center">
+                        ${getIcon('Zap')} EMS Logistics Hub
+                    </h1>
+                    <div class="text-xs opacity-80">
+                        ${isManagerLoggedIn ? `<span class="font-bold text-yellow-300">${currentManagerName} (Manager)</span>` : 'Crew Mode'}
+                    </div>
+                </div>
+                <p class="mt-1 text-blue-200">Managing supply chain for ${selectedApparatus}</p>
+            </header>
+        `;
+
+        let mainContent = '';
+        if (view === 'form') mainContent = renderForm();
+        else if (view === 'pickupConfirmation') mainContent = renderPickup();
+        else mainContent = renderDashboard(view === 'managerDashboard');
+
+        const nav = `
+            <div class="mb-6 flex flex-wrap gap-3 items-center">
+                <button onclick="setView('form')" class="px-4 py-2 rounded bg-indigo-600 text-white shadow">New Check</button>
+                <select onchange="setApparatus(this.value)" class="px-4 py-2 border rounded text-sm">
+                    ${APPARATUS_OPTIONS.map(opt => `<option value="${opt}" ${opt === selectedApparatus ? 'selected' : ''}>${opt}</option>`).join('')}
+                </select>
+                <button onclick="setView('crewDashboard')" class="px-4 py-2 rounded bg-indigo-600 text-white shadow">My Apparatus</button>
+                ${isManagerLoggedIn ? 
+                    `<button onclick="setView('managerDashboard')" class="px-4 py-2 rounded bg-red-600 text-white shadow">Manager Dash</button>
+                     <button onclick="logoutManager()" class="px-4 py-2 rounded border border-gray-300">Logout</button>` : 
+                    `<button onclick="showLogin()" class="px-4 py-2 rounded bg-yellow-100 border border-yellow-300 text-gray-700">Manager Login</button>`
+                }
+            </div>
+        `;
+
+        appEl.innerHTML = header + nav + mainContent;
+        
+        // Attach Listeners
+        if (view === 'form') {
+            document.getElementById('check-form')?.addEventListener('submit', handleSubmit);
+            document.getElementById('crew-name')?.addEventListener('input', (e) => currentCrewName = e.target.value);
+        }
+        if (view === 'pickupConfirmation') {
+            document.getElementById('pickup-form')?.addEventListener('input', handlePickupInput);
+            document.getElementById('pickup-name')?.addEventListener('input', (e) => currentPickupName = e.target.value);
+            document.getElementById('btn-full')?.addEventListener('click', () => submitPickup(false));
+            document.getElementById('btn-partial')?.addEventListener('click', () => submitPickup(true));
+        }
+    };
+
+    function renderForm() {
+        const sections = BAG_CHECK_CATEGORIES.map(bag => {
+            const state = bagCheckFormState[bag];
+            const isRestock = state.status === 'Restock needed';
+            let itemsHtml = '';
+            
+            if (isRestock) {
+                // Filter items for this bag
+                const specificItems = BAG_DEFINITIONS[bag]?.items.map(i => i.name).sort() || [];
+                
+                itemsHtml = `
+                    <div class="mt-4 p-4 bg-red-50 border border-red-200 rounded">
+                        <h4 class="font-bold text-red-700 mb-2">Missing in ${bag}</h4>
+                        ${state.items.map((itm, idx) => `
+                            <div class="flex gap-2 mb-2">
+                                <select onchange="updateItem('${bag}', ${idx}, 'item', this.value)" class="flex-grow p-2 border rounded text-sm">
+                                    ${specificItems.map(opt => `<option value="${opt}" ${opt === itm.item ? 'selected' : ''}>${opt}</option>`).join('')}
+                                </select>
+                                <input type="number" value="${itm.quantity}" min="1" class="w-16 p-2 border rounded text-center" oninput="updateItem('${bag}', ${idx}, 'quantity', this.value)">
+                                <button type="button" onclick="removeItem('${bag}', ${idx})" class="text-red-500">X</button>
+                            </div>
+                        `).join('')}
+                        <button type="button" onclick="addItem('${bag}')" class="px-3 py-1 bg-red-500 text-white rounded text-sm">Add Item</button>
+                    </div>
+                `;
+            }
+
+            return `
+                <div class="bg-white p-4 rounded shadow border border-gray-200 mb-4">
+                    <h3 class="font-bold text-lg mb-2">${bag}</h3>
+                    <div class="flex gap-4">
+                        <label class="flex items-center cursor-pointer"><input type="radio" name="status-${bag}" ${!isRestock ? 'checked' : ''} onclick="setBagStatus('${bag}', 'Operational')" class="mr-2"> Operational</label>
+                        <label class="flex items-center cursor-pointer"><input type="radio" name="status-${bag}" ${isRestock ? 'checked' : ''} onclick="setBagStatus('${bag}', 'Restock needed')" class="mr-2"> Restock Needed</label>
+                    </div>
+                    ${itemsHtml}
+                </div>
+            `;
+        }).join('');
+
+        return `
+            <div class="max-w-3xl mx-auto">
+                <form id="check-form">
+                    <div class="mb-6 bg-blue-50 p-4 rounded border border-blue-200">
+                        <label class="block font-bold mb-2">Your Name</label>
+                        <input type="text" id="crew-name" class="w-full p-2 border rounded" placeholder="Enter full name" value="${currentCrewName}" required>
+                    </div>
+                    ${sections}
+                    <button type="submit" class="w-full py-3 bg-green-600 text-white font-bold rounded shadow mt-4">Submit Check</button>
+                </form>
+            </div>
+        `;
+    }
+
+    function renderDashboard(isMgr) {
+        // FIX 2: Filter OUT "Completed - Awaiting Final Log" for Manager view
+        const list = isMgr 
+            ? requests.filter(r => r.restockStatus !== 'Completed - Awaiting Final Log') 
+            : requests.filter(r => r.bagName === selectedApparatus);
+        
+        if (list.length === 0) return `<div class="text-center p-10 text-gray-500">No active requests.</div>`;
+
+        return list.map(req => {
+            const isReady = req.restockStatus === 'Ready for Pickup';
+            const itemsByBag = req.missingItems.reduce((acc, i) => {
+                (acc[i.bag || 'General'] = acc[i.bag || 'General'] || []).push(i);
+                return acc;
+            }, {});
+
+            const itemsHtml = Object.entries(itemsByBag).map(([bag, items]) => `
+                <div class="mb-2">
+                    <div class="font-bold text-xs bg-gray-200 p-1">${bag}</div>
+                    ${items.map(i => `<div class="flex justify-between text-sm px-2"><span>${i.item}</span><span class="font-bold text-red-600">${i.quantity}</span></div>`).join('')}
+                </div>
+            `).join('');
+
+            return `
+                <div class="bg-white p-4 rounded shadow mb-4 border-l-4 ${isReady ? 'border-green-500' : 'border-yellow-500'}">
+                    <div class="flex justify-between font-bold text-lg">
+                        <span>${req.bagName}</span>
+                        <span class="${isReady ? 'text-green-600' : 'text-yellow-600'}">${req.restockStatus}</span>
+                    </div>
+                    <div class="text-sm text-gray-500 mb-2">Requested by: ${req.requestedBy} | ${req.requestDate}</div>
+                    ${itemsHtml}
+                    <div class="mt-4 flex justify-end">
+                        ${isMgr && !isReady ? `<button onclick="markReady('${req.id}')" class="bg-blue-600 text-white px-4 py-2 rounded">Mark Ready</button>` : ''}
+                        ${!isMgr && isReady ? `<button onclick="initPickup('${req.id}')" class="bg-green-600 text-white px-4 py-2 rounded">Confirm Pickup</button>` : ''}
+                    </div>
+                </div>
+            `;
+        }).join('');
+    }
+
+    function renderPickup() {
+        return `
+            <div class="max-w-lg mx-auto bg-white p-6 rounded shadow">
+                <h2 class="text-xl font-bold mb-4">Confirm Pickup: ${activePickupRequest.bagName}</h2>
+                <div class="mb-4">
+                    <label class="block font-bold mb-1">Confirmed By (Name)</label>
+                    <input type="text" id="pickup-name" class="w-full p-2 border rounded" placeholder="Enter your name" value="${currentPickupName}" required>
+                </div>
+                <form id="pickup-form">
+                    ${partialItemsNeeded.map((item, idx) => `
+                        <div class="flex justify-between items-center mb-2 border-b pb-2">
+                            <span class="text-sm w-1/2">${item.item}</span>
+                            <div class="flex items-center gap-2">
+                                <span class="text-xs text-gray-500">Need: ${item.initialQuantity}</span>
+                                <input type="number" data-idx="${idx}" value="${item.received}" min="0" max="${item.initialQuantity}" class="w-16 border p-1 text-center">
+                            </div>
+                        </div>
+                    `).join('')}
+                </form>
+                <div class="flex gap-2 mt-4">
+                    <button id="btn-full" class="flex-1 bg-green-600 text-white py-2 rounded">Full Restock</button>
+                    <button id="btn-partial" class="flex-1 bg-yellow-500 text-white py-2 rounded">Partial</button>
+                </div>
+                <button onclick="setView('crewDashboard')" class="w-full mt-2 text-gray-500 text-sm">Cancel</button>
+            </div>
+        `;
+    }
+
+    // --- GLOBAL ACTIONS ---
+
+    window.setView = (v) => { view = v; renderApp(); };
+    window.setApparatus = (v) => { selectedApparatus = v; renderApp(); };
+    window.setBagStatus = (bag, status) => { bagCheckFormState[bag].status = status; renderApp(); };
+    
+    window.updateItem = (bag, idx, field, val) => {
+        const items = bagCheckFormState[bag].items;
+        if (field === 'quantity') items[idx].quantity = parseInt(val) || 0;
+        else items[idx].item = val;
+    };
+    
+    window.addItem = (bag) => {
+        const def = BAG_DEFINITIONS[bag].items[0].name;
+        bagCheckFormState[bag].items.push({ item: def, quantity: 1, initialQuantity: 1 });
+        renderApp();
+    };
+    
+    window.removeItem = (bag, idx) => {
+        const items = bagCheckFormState[bag].items;
+        if (items.length > 1) items.splice(idx, 1);
+        renderApp();
+    };
+
+    window.handleSubmit = async (e) => {
+        e.preventDefault();
+        const name = document.getElementById('crew-name').value;
+        if (!name) return alert("Enter name");
+
+        const missing = [];
+        BAG_CHECK_CATEGORIES.forEach(bag => {
+            if (bagCheckFormState[bag].status === 'Restock needed') {
+                bagCheckFormState[bag].items.forEach(i => {
+                    if (i.quantity > 0) missing.push({ bag: bag, item: i.item, quantity: i.quantity });
+                });
+            }
+        });
+
+        if (missing.length === 0) {
+            alert("Operational check submitted.");
+        } else {
+            await addDoc(collection(db, RESTOCK_COLLECTION_PATH), {
+                bagName: selectedApparatus,
+                requestedBy: name,
+                requestDate: serverTimestamp(),
+                missingItems: missing,
+                restockStatus: 'Pending'
+            });
+            alert("Restock request submitted.");
+        }
+        // Reset form state
+        bagCheckFormState = {};
+        BAG_CHECK_CATEGORIES.forEach(bag => {
+             const def = BAG_DEFINITIONS[bag].items[0].name;
+             bagCheckFormState[bag] = { status: 'Operational', items: [{item:def, quantity:1}] };
+        });
+        currentCrewName = '';
+        view = 'crewDashboard';
+        renderApp();
+    };
+
+    window.markReady = async (id) => {
+        // FIX 1: Prompt for name if generic 'Manager' is found
+        let mgrName = currentManagerName;
+        if (!mgrName || mgrName === 'Manager') {
+             mgrName = prompt("Please verify your name for the log:");
+             if (!mgrName) return;
+             currentManagerName = mgrName;
+             localStorage.setItem('currentManagerName', mgrName);
+             renderApp(); 
+        }
+
+        try {
+            await updateDoc(doc(db, RESTOCK_COLLECTION_PATH, id), {
+                restockStatus: 'Ready for Pickup',
+                managerId: mgrName,
+                restockDate: serverTimestamp()
+            });
+            alert("Status updated to Ready for Pickup");
+        } catch(e) {
+            alert("Error updating status: " + e.message);
+        }
+    };
+
+    window.initPickup = (id) => {
+        const req = requests.find(r => r.id === id);
+        if (!req) return;
+        activePickupRequest = req;
+        partialItemsNeeded = req.missingItems.map(i => ({...i, initialQuantity: i.quantity, received: 0, stillNeeded: i.quantity }));
+        view = 'pickupConfirmation';
+        renderApp();
+    };
+
+    window.handlePickupInput = (e) => {
+        const idx = e.target.dataset.idx;
+        const val = parseInt(e.target.value) || 0;
+        partialItemsNeeded[idx].received = val;
+        partialItemsNeeded[idx].stillNeeded = Math.max(0, partialItemsNeeded[idx].initialQuantity - val);
+    };
+
+    window.submitPickup = async (isPartial) => {
+        const name = document.getElementById('pickup-name').value;
+        if (!name) return alert("Enter name");
+
+        const remaining = partialItemsNeeded.filter(i => i.stillNeeded > 0).map(i => ({
+            bag: i.bag, item: i.item, quantity: i.stillNeeded
+        }));
+
+        const ref = doc(db, RESTOCK_COLLECTION_PATH, activePickupRequest.id);
+
+        if (!isPartial || remaining.length === 0) {
+            await updateDoc(ref, {
+                restockStatus: 'Completed - Awaiting Final Log',
+                pickupConfirmedBy: name,
+                pickupDate: serverTimestamp()
+            });
+            alert("Full restock confirmed.");
+        } else {
+            await updateDoc(ref, {
+                restockStatus: 'Partial Restock',
+                missingItems: remaining,
+                pickupConfirmedBy: name,
+                pickupDate: serverTimestamp()
+            });
+            alert("Partial restock submitted.");
+        }
+        currentPickupName = '';
+        view = 'crewDashboard';
+        renderApp();
+    };
+
+    // Manager Login Logic
+    window.showLogin = () => {
+        const name = prompt("Enter Manager Name (e.g. Captain Smith)");
+        if(!name) return;
+        const user = prompt("Username");
+        const pass = prompt("Password");
+        if (user === MANAGER_USERNAME && pass === MANAGER_PASSWORD) {
+            isManagerLoggedIn = true;
+            currentManagerName = name;
+            localStorage.setItem('isManagerLoggedIn', 'true');
+            localStorage.setItem('currentManagerName', name);
+            renderApp();
+        } else {
+            alert("Invalid credentials");
+        }
+    };
+    
+    window.logoutManager = () => {
+        isManagerLoggedIn = false;
+        localStorage.removeItem('isManagerLoggedIn');
+        renderApp();
+    };
+
+    function getIcon(name) {
+        // Simple placeholder icons to reduce code size
+        if(name === 'Zap') return '⚡';
+        return ''; 
+    }
+</script>
+</body>
+</html>
